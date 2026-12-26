@@ -118,7 +118,7 @@ The scanner reads configuration, baselines, and ignore comments from a trusted G
 
 Set `diff-base` to pin a trusted revision. Set `allow-worktree-policy: 'true'` only for trusted code, because that option reads policy from the working tree. Do not set both options.
 
-The action fetches the base branch when it needs it. A normal `actions/checkout` is enough for the default policy behavior. Use `fetch-depth: 0` when you pass a `diff-base` that is not already present in the checkout.
+The action fetches the base branch and, when the checkout is shallow, the history needed to compare it with the current commit. A normal `actions/checkout` is enough for pull requests, including pull requests from forks.
 
 ## Dependency auditing
 

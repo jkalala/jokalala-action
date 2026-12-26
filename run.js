@@ -103,6 +103,18 @@ function fetchBranch(branch, sha) {
   return resolveCommit(`refs/remotes/origin/${branch}`);
 }
 
+function ensureMergeBase(base) {
+  if (git(['merge-base', 'HEAD', base]).status === 0) return;
+  // Pull request checkouts are often depth 1, so the base commit is missing
+  // until the action fetches the connecting history.
+  git(['fetch', '--no-tags', '--unshallow', 'origin']);
+  if (git(['merge-base', 'HEAD', base]).status === 0) return;
+  git(['fetch', '--no-tags', 'origin', base]);
+  if (git(['merge-base', 'HEAD', base]).status !== 0) {
+    fail(`Could not find a merge base between HEAD and ${base}. Check out the repository with full history.`);
+  }
+}
+
 function policyArgs() {
   const explicit = (process.env.JK_DIFF_BASE || '').trim();
   const allowWorktree = bool('JK_ALLOW_WORKTREE_POLICY');
@@ -111,6 +123,7 @@ function policyArgs() {
   }
   if (explicit) {
     if (!validRef(explicit)) fail('Invalid diff-base.');
+    ensureMergeBase(explicit);
     return ['--diff-base', explicit];
   }
   if (allowWorktree) return ['--allow-worktree-policy'];
@@ -122,6 +135,7 @@ function policyArgs() {
   if (prBranch) {
     const base = fetchBranch(prBranch, process.env.JK_PR_BASE_SHA || '');
     if (!base) fail(`Could not fetch the pull request base branch ${prBranch}.`);
+    ensureMergeBase(base);
     return ['--diff-base', base];
   }
 
@@ -129,6 +143,7 @@ function policyArgs() {
   if (event === 'merge_group' && mergeBase) {
     const base = resolveCommit(mergeBase) || fetchBranch(defaultBranch, mergeBase);
     if (!base) fail('Could not fetch the merge group base commit.');
+    ensureMergeBase(base);
     return ['--diff-base', base];
   }
 
@@ -139,7 +154,10 @@ function policyArgs() {
 
   if (defaultBranch) {
     const base = fetchBranch(defaultBranch, '');
-    if (base) return ['--diff-base', base];
+    if (base) {
+      ensureMergeBase(base);
+      return ['--diff-base', base];
+    }
   }
   return fail('Could not determine a trusted policy revision. Set diff-base, or set allow-worktree-policy to true for a trusted branch.');
 }
